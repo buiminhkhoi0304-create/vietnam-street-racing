@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>🎮 Giả Lập Đường Phố Việt Nam</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { width: 100%; height: 100vh; background: #333; font-family: Arial, sans-serif; overflow: hidden; }
+        #renderCanvas { width: 100%; height: 100%; display: block; }
+        .hud { position: absolute; top: 20px; left: 20px; color: white; font-size: 24px; font-weight: bold; text-shadow: 2px 2px 4px rgba(0,0,0,0.8); z-index: 100; }
+        .hud-item { display: inline-block; margin-right: 40px; background: rgba(0,0,0,0.5); padding: 10px 15px; border-radius: 8px; backdrop-filter: blur(5px); }
+        .speed-bar { position: absolute; bottom: 30px; left: 30px; width: 300px; height: 30px; background: rgba(0,0,0,0.3); border-radius: 15px; overflow: hidden; border: 2px solid #fff; }
+        .speed-bar-fill { height: 100%; width: 0%; background: linear-gradient(90deg, #00ff00, #ffff00, #ff0000); transition: width 0.1s; }
+        .controls { position: absolute; bottom: 30px; right: 30px; color: white; font-size: 16px; background: rgba(0,0,0,0.3); padding: 15px 20px; border-radius: 8px; text-align: right; backdrop-filter: blur(5px); }
+        .menu { position: absolute; width: 100%; height: 100%; background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); display: flex; justify-content: center; align-items: center; flex-direction: column; z-index: 1000; }
+        .menu.hidden { display: none; }
+        .menu-title { font-size: 60px; color: white; margin-bottom: 40px; text-shadow: 3px 3px 10px rgba(0,0,0,0.5); animation: bounce 2s infinite; }
+        @keyframes bounce { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-20px); } }
+        .menu-buttons { display: flex; flex-direction: column; gap: 15px; }
+        .menu-btn { padding: 15px 40px; font-size: 20px; background: linear-gradient(135deg, #667eea, #764ba2); color: white; border: 2px solid white; border-radius: 50px; cursor: pointer; transition: all 0.3s; font-weight: bold; text-transform: uppercase; letter-spacing: 2px; min-width: 300px; }
+        .menu-btn:hover { transform: scale(1.05); box-shadow: 0 10px 30px rgba(0,0,0,0.3); }
+        .game-over { position: absolute; width: 100%; height: 100%; background: rgba(0,0,0,0.95); display: none; justify-content: center; align-items: center; flex-direction: column; z-index: 500; gap: 20px; }
+        .game-over.show { display: flex; }
+        .game-over-title { font-size: 80px; color: #ff4444; text-shadow: 3px 3px 10px rgba(0,0,0,0.8); }
+        .game-over-stats { font-size: 30px; color: white; text-align: center; background: rgba(255,255,255,0.1); padding: 30px; border-radius: 15px; border: 2px solid #ff4444; }
+        .stats-line { margin: 10px 0; }
+        .game-over-buttons { display: flex; gap: 20px; margin-top: 30px; }
+        .game-over-btn { padding: 15px 40px; font-size: 18px; background: linear-gradient(135deg, #667eea, #764ba2); color: white; border: 2px solid white; border-radius: 30px; cursor: pointer; transition: all 0.3s; font-weight: bold; text-transform: uppercase; }
+        .game-over-btn:hover { transform: scale(1.05); box-shadow: 0 10px 30px rgba(100,100,255,0.3); }
+        #gameHUD { display: none; }
+    </style>
+</head>
+<body>
+    <canvas id="renderCanvas"></canvas>
+    
+    <div id="mainMenu" class="menu">
+        <div class="menu-title">🎮 GIẢ LẬP ĐƯỜNG PHỐ VIỆT NAM</div>
+        <div class="menu-buttons">
+            <button class="menu-btn" onclick="startGame()">▶ CHƠ I NGAY</button>
+            <button class="menu-btn" onclick="showStats()">🏆 THÀNH TÍCH</button>
+            <button class="menu-btn" onclick="showSettings()">⚙ CÀI ĐẶT</button>
+        </div>
+    </div>
+    
+    <div id="gameOverScreen" class="game-over">
+        <div class="game-over-title">💀 GAME OVER</div>
+        <div class="game-over-stats">
+            <div class="stats-line">📍 Quãng đường: <span id="finalDistance">0</span> km</div>
+            <div class="stats-line">💰 Điểm: <span id="finalScore">0</span></div>
+            <div class="stats-line">🏆 Kỷ lục: <span id="personalBest">0</span> km</div>
+            <div class="stats-line" id="deathReason">Đâm vào chướng ngại vật!</div>
+        </div>
+        <div class="game-over-buttons">
+            <button class="game-over-btn" onclick="restartGame()">🔄 CHƠ I LẠI</button>
+            <button class="game-over-btn" onclick="goToMenu()">🏠 MENU</button>
+        </div>
+    </div>
+    
+    <div id="gameHUD">
+        <div class="hud">
+            <div class="hud-item">📍 <span id="distance">0.00</span> km</div>
+            <div class="hud-item">💰 <span id="score">0</span></div>
+            <div class="hud-item">⚡ <span id="speed">20</span> km/h</div>
+            <div class="hud-item" id="policeStars">🔒 An toàn</div>
+        </div>
+        <div class="speed-bar">
+            <div class="speed-bar-fill" id="speedBarFill"></div>
+        </div>
+        <div class="controls">
+            <div>📱 ĐIỀU KHIỂN</div>
+            <div>← A / ARROW LEFT</div>
+            <div>→ D / ARROW RIGHT</div>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/babylonjs@6.31.0/babylon.min.js"></script>
+    <script>
+// Game State
+let canvas = document.getElementById('renderCanvas');
+let engine = new BABYLON.Engine(canvas, true);
+let scene, camera, player, gameRunning = false;
+let distance = 0, score = 0, speed = 20, maxSpeed = 100, policeStars = 0;
+let currentLane = 1, vehicles = [], roadSegments = [];
+let personalBest = localStorage.getItem('pb') ? parseInt(localStorage.getItem('pb')) : 0;
+
+const VEHICLES = [
+    { speed: 25, color: new BABYLON.Color3(0.8, 0.2, 0.2) },
+    { speed: 28, color: new BABYLON.Color3(0.2, 0.2, 0.8) },
+    { speed: 22, color: new BABYLON.Color3(0.8, 0.8, 0.2) },
+    { speed: 24, color: new BABYLON.Color3(0.2, 0.8, 0.2) },
+    { speed: 20, color: new BABYLON.Color3(0.8, 0.5, 0.2) },
+    { speed: 30, color: new BABYLON.Color3(0.0, 0.0, 0.0) },
+    { speed: 18, color: new BABYLON.Color3(0.5, 0.5, 0.5) }
+];
+
+function initGame() {
+    scene = new BABYLON.Scene(engine);
+    scene.gravity = new BABYLON.Vector3(0, -9.81, 0);
+    
+    camera = new BABYLON.UniversalCamera('cam', new BABYLON.Vector3(0, 8, -15));
+    camera.attachControl(canvas, true);
+    camera.inertia = 0.7;
+    
+    let light = new BABYLON.HemisphericLight('light', new BABYLON.Vector3(0, 1, 0), scene);
+    light.intensity = 0.9;
+    
+    let pointLight = new BABYLON.PointLight('pointLight', new BABYLON.Vector3(20, 20, 20), scene);
+    pointLight.intensity = 0.7;
+    
+    let sky = BABYLON.MeshBuilder.CreateBox('sky', { size: 1000 }, scene);
+    let skyMat = new BABYLON.StandardMaterial('skyMat', scene);
+    skyMat.backFaceCulling = false;
+    skyMat.emissiveColor = new BABYLON.Color3(0.6, 0.8, 0.9);
+    sky.material = skyMat;
+    
+    player = BABYLON.MeshBuilder.CreateBox('player', { width: 1.5, height: 1, depth: 3 }, scene);
+    player.position = new BABYLON.Vector3(0, 0.5, 0);
+    let pMat = new BABYLON.StandardMaterial('pMat', scene);
+    pMat.emissiveColor = new BABYLON.Color3(1, 0, 0);
+    player.material = pMat;
+    
+    let roadMat = new BABYLON.StandardMaterial('roadMat', scene);
+    roadMat.emissiveColor = new BABYLON.Color3(0.3, 0.3, 0.3);
+    
+    let startZ = 0;
+    for (let i = 0; i < 100; i++) {
+        let road = BABYLON.MeshBuilder.CreateBox(`road${i}`, { width: 8, height: 0.1, depth: 20 }, scene);
+        road.position = new BABYLON.Vector3(0, -0.5, startZ);
+        road.material = roadMat;
+        roadSegments.push(road);
+        startZ -= 20;
+    }
+    
+    window.addEventListener('keydown', (e) => {
+        if (!gameRunning) return;
+        if (e.key === 'a' || e.key === 'A' || e.key === 'ArrowLeft') currentLane = Math.max(0, currentLane - 1);
+        if (e.key === 'd' || e.key === 'D' || e.key === 'ArrowRight') currentLane = Math.min(3, currentLane + 1);
+    });
+    
+    let touchStartX = 0;
+    canvas.addEventListener('touchstart', (e) => { touchStartX = e.touches[0].clientX; });
+    canvas.addEventListener('touchmove', (e) => {
+        if (!gameRunning) return;
+        let diff = e.touches[0].clientX - touchStartX;
+        if (diff < -50) { currentLane = Math.max(0, currentLane - 1); touchStartX = e.touches[0].clientX; }
+        if (diff > 50) { currentLane = Math.min(3, currentLane + 1); touchStartX = e.touches[0].clientX; }
+    });
+    
+    engine.runRenderLoop(() => {
+        scene.render();
+        if (gameRunning) updateGame();
+    });
+    
+    window.addEventListener('resize', () => engine.resize());
+}
+
+function updateGame() {
+    speed += 0.01;
+    if (speed > maxSpeed) speed = maxSpeed;
+    
+    let targetX = (currentLane - 1.5) * 2;
+    player.position.x += (targetX - player.position.x) * 0.1;
+    player.position.z += speed * 0.001;
+    distance += speed * 0.001;
+    score = Math.floor(distance * 10);
+    
+    if (Math.random() < 0.005) {
+        let lane = Math.floor(Math.random() * 4);
+        let v = BABYLON.MeshBuilder.CreateBox('v', { width: 1.5, height: 1, depth: 2.5 }, scene);
+        v.position = new BABYLON.Vector3((lane - 1.5) * 2, 0.5, player.position.z - 100);
+        let vMat = new BABYLON.StandardMaterial('vMat', scene);
+        let vType = VEHICLES[Math.floor(Math.random() * VEHICLES.length)];
+        vMat.emissiveColor = vType.color;
+        v.material = vMat;
+        v.speed = vType.speed + Math.random() * 5;
+        vehicles.push(v);
+    }
+    
+    if (Math.random() < 0.003) {
+        let lane = Math.floor(Math.random() * 4);
+        let obs = BABYLON.MeshBuilder.CreateBox('obs', { width: 0.8, height: 0.8, depth: 0.8 }, scene);
+        obs.position = new BABYLON.Vector3((lane - 1.5) * 2, 0.5, player.position.z - 100);
+        let obsMat = new BABYLON.StandardMaterial('obsMat', scene);
+        obsMat.emissiveColor = new BABYLON.Color3(1, 1, 0);
+        obs.material = obsMat;
+        obs.speed = 0;
+        vehicles.push(obs);
+    }
+    
+    if (speed > 70 && policeStars === 0) {
+        policeStars = 1;
+        for (let i = 0; i < 2; i++) {
+            let p = BABYLON.MeshBuilder.CreateBox('p', { width: 1.5, height: 1, depth: 3 }, scene);
+            p.position = new BABYLON.Vector3(i === 0 ? -3 : 3, 0.5, player.position.z - 80);
+            let pMat2 = new BABYLON.StandardMaterial('pMat2', scene);
+            pMat2.emissiveColor = new BABYLON.Color3(0, 0, 0);
+            p.material = pMat2;
+            p.speed = 35;
+            vehicles.push(p);
+        }
+    } else if (speed < 70) policeStars = 0;
+    
+    vehicles = vehicles.filter(v => {
+        if (v.position.z > player.position.z + 100) { v.dispose(); return false; }
+        v.position.z += (v.speed || 0) * 0.001;
+        if (Math.abs(v.position.x - player.position.x) < 1 && Math.abs(v.position.z - player.position.z) < 3) {
+            endGame('Đâm vào xe khác!');
+        }
+        return true;
+    });
+    
+    camera.position.x = player.position.x;
+    camera.position.z = player.position.z - 15;
+    
+    document.getElementById('distance').textContent = (distance / 1000).toFixed(2);
+    document.getElementById('score').textContent = score;
+    document.getElementById('speed').textContent = Math.floor(speed);
+    document.getElementById('policeStars').textContent = policeStars ? '🚨 CẢNH SÁT TRUY ĐUỔ I' : '🔒 An toàn';
+    document.getElementById('speedBarFill').style.width = (speed / maxSpeed * 100) + '%';
+}
+
+function endGame(reason) {
+    gameRunning = false;
+    if (distance > personalBest) {
+        personalBest = distance;
+        localStorage.setItem('pb', personalBest);
+    }
+    document.getElementById('finalDistance').textContent = (distance / 1000).toFixed(2);
+    document.getElementById('finalScore').textContent = score;
+    document.getElementById('personalBest').textContent = (personalBest / 1000).toFixed(2);
+    document.getElementById('deathReason').textContent = reason;
+    document.getElementById('gameOverScreen').classList.add('show');
+}
+
+function startGame() {
+    document.getElementById('mainMenu').classList.add('hidden');
+    document.getElementById('gameOverScreen').classList.remove('show');
+    document.getElementById('gameHUD').style.display = 'block';
+    gameRunning = true;
+    distance = score = 0;
+    speed = 20;
+    policeStars = 0;
+    currentLane = 1;
+    player.position = new BABYLON.Vector3(0, 0.5, 0);
+    vehicles.forEach(v => v.dispose());
+    vehicles = [];
+}
+
+function restartGame() { startGame(); }
+function goToMenu() {
+    document.getElementById('mainMenu').classList.remove('hidden');
+    document.getElementById('gameOverScreen').classList.remove('show');
+    document.getElementById('gameHUD').style.display = 'none';
+}
+function showStats() { alert(`🏆 THÀNH TÍCH\n\nKỷ lục: ${(personalBest / 1000).toFixed(2)} km`); }
+function showSettings() { alert('⚙ CÀI ĐẶT\n\nChỉnh sửa từ menu sắp tới!'); }
+
+window.addEventListener('load', () => {
+    initGame();
+    document.getElementById('gameHUD').style.display = 'none';
+});
+    </script>
+</body>
+</html>
